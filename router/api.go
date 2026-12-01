@@ -125,6 +125,17 @@ func SetApiRouter(router *gin.Engine) {
 			tokenRoute.PUT("/", controller.UpdateToken)
 			tokenRoute.DELETE("/:id", controller.DeleteToken)
 		}
+		// 管理员代发令牌：为指定用户创建令牌并直接返回 sk 密钥。
+		// 供第三方应用在「用户注册」后自动开户，不必让用户本人登录建令牌。
+		// Admin token minting: create a token for a given user and return its sk key.
+		// 版本: v0.0.29
+		adminTokenRoute := apiRouter.Group("/token")
+		adminTokenRoute.Use(middleware.AdminAuth())
+		{
+			adminTokenRoute.POST("/user", controller.CreateUserToken)
+			adminTokenRoute.PUT("/user", controller.UpdateUserToken)
+			adminTokenRoute.DELETE("/user/:id", controller.DeleteUserToken)
+		}
 		redemptionRoute := apiRouter.Group("/redemption")
 		redemptionRoute.Use(middleware.AdminAuth())
 		{
