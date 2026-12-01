@@ -26,7 +26,28 @@ func GetSubscription(c *gin.Context) {
 		userId := c.GetInt(ctxkey.Id)
 		remainQuota, err = model.GetUserQuota(userId)
 		if err != nil {
-			usedQuota, err = model.GetUserUsedQuota(userId)
+			Error := relaymodel.Error{
+				Message: err.Error(),
+				Type:    "upstream_error",
+			}
+			c.JSON(200, gin.H{
+				"error": Error,
+			})
+			return
+		}
+		// 账户级口径的总额 = 剩余额度 + 已用额度。
+		// 修复：此前这里的错误判断写反（err != nil 时才去取 usedQuota），
+		// 导致账户级模式永远取不到 usedQuota，hard limit 只剩剩余额度。
+		usedQuota, err = model.GetUserUsedQuota(userId)
+		if err != nil {
+			Error := relaymodel.Error{
+				Message: err.Error(),
+				Type:    "upstream_error",
+			}
+			c.JSON(200, gin.H{
+				"error": Error,
+			})
+			return
 		}
 	}
 	if expiredTime <= 0 {
