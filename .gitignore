@@ -35,3 +35,5 @@ docs/doc-site/docs/
 .freebuff
 
 .workbuddy
+# Local AI runtime state
+.atl/
