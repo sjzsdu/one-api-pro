@@ -389,3 +389,54 @@ func TestGetAllUsers_PaginationParamBounds(t *testing.T) {
 		t.Fatalf("clamped page_size = %d, want %d", resp.PageSize, maxUserPageSize)
 	}
 }
+
+// TestCreateUser_ReturnsUserId verifies that POST /api/user/ echoes the newly
+// created user's id and username back in `data`. Third-party apps need that id
+// to call POST /api/token/user (admin token minting) right after registration,
+// instead of looking the user up by name.
+func TestCreateUser_ReturnsUserId(t *testing.T) {
+	type createResp struct {
+		Success bool   `json:"success"`
+		Message string `json:"message"`
+		Data    struct {
+			Id       int    `json:"id"`
+			Username string `json:"username"`
+		} `json:"data"`
+	}
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/user/", strings.NewReader(`{"username":"autoapp01","password":"autopass123","display_name":"Auto App"}`))
+	c.Request.Header.Set("Content-Type", "application/json")
+	c.Set("role", model.RoleAdminUser)
+	CreateUser(c)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("CreateUser status=%d body=%s", w.Code, w.Body.String())
+	}
+	var resp createResp
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode CreateUser response: %v; body=%s", err, w.Body.String())
+	}
+	if !resp.Success {
+		t.Fatalf("CreateUser success=false, message=%q", resp.Message)
+	}
+	if resp.Data.Id <= 0 {
+		t.Fatalf("expected a positive user id in data, got %d (body=%s)", resp.Data.Id, w.Body.String())
+	}
+	if resp.Data.Username != "autoapp01" {
+		t.Fatalf("username = %q, want %q", resp.Data.Username, "autoapp01")
+	}
+
+	var created model.User
+	if err := model.DB.First(&created, "id = ?", resp.Data.Id).Error; err != nil {
+		t.Fatalf("load created user: %v", err)
+	}
+	if created.Username != "autoapp01" {
+		t.Fatalf("stored username = %q, want %q", created.Username, "autoapp01")
+	}
+	// 同包用例共享同一个内存库，建出来的用户要在用例结束后清掉。
+	t.Cleanup(func() {
+		model.DB.Where("username = ?", "autoapp01").Delete(&model.User{})
+	})
+}

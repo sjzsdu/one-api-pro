@@ -710,9 +710,16 @@ func CreateUser(c *gin.Context) {
 		return
 	}
 
+	// 返回新用户的 id 与用户名：第三方应用建号后要拿 user_id 去调
+	// POST /api/token/user 代发令牌，没有 id 就得再反查一次用户名。
+	// access_token 不在这里返回——它只能由用户本人获取（见 GenerateAccessToken）。
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
+		"data": gin.H{
+			"id":       cleanUser.Id,
+			"username": cleanUser.Username,
+		},
 	})
 	return
 }
