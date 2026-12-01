@@ -900,13 +900,15 @@ sk-xxxxxxxx-5    # 使用渠道 ID 为 5 的渠道
 ```json
 {
   "name": "my-token",
-  "remain_quota": 1000000,
+  "remain_quota": 10,
   "expired_time": -1,
   "unlimited_quota": false,
   "models": null,
   "subnet": null
 }
 ```
+
+> `remain_quota` 单位为「元」（1 元 = 1,000,000 内部额度，API 边界统一按元出入参）。
 
 ---
 
@@ -925,6 +927,121 @@ sk-xxxxxxxx-5    # 使用渠道 ID 为 5 的渠道
 **接口：** `DELETE /api/token/:id`
 
 **权限：** User
+
+---
+
+### 6.7 管理员代发令牌
+
+**接口：** `POST /api/token/user`
+
+**权限：** Admin（Root 亦可）
+
+为**指定用户**创建令牌，并直接返回新令牌的 `key`（即 sk 密钥）。
+供第三方应用在「用户注册」后自动开户，无需用户本人登录建令牌。
+
+**请求体：**
+
+```json
+{
+  "user_id": 12,
+  "name": "app_user_12",
+  "remain_quota": 10,
+  "expired_time": -1,
+  "unlimited_quota": false,
+  "models": null,
+  "subnet": null
+}
+```
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `user_id` | int | 令牌归属的用户 id（必填） |
+| `name` | string | 令牌名称（必填，≤30 字符） |
+| `remain_quota` | number | 令牌额度，单位「元」 |
+| `expired_time` | int | 过期时间戳，`<=0` 表示永不过期 |
+| `unlimited_quota` | bool | 是否不限额 |
+| `models` | string | 可用模型白名单，null 表示不限制 |
+| `subnet` | string | 允许使用的网段，null 表示不限制 |
+
+**响应：** 令牌对象（含 `key` 字段），额度字段以「元」返回。
+
+**权限边界：**
+
+- 不能为角色等级**不低于自己**的用户发令牌（admin 不能给 admin / root 发，root 可以给 admin 发）；
+- 目标用户必须存在且处于启用状态；
+- `status` / `used_quota` 不接受调用方传入，令牌一律建成「启用 + 已用 0」。
+
+**典型用法（第三方应用自动开户）：**
+
+```bash
+# 1. 建号（Admin 权限），响应 data.id 即新用户 id
+curl -X POST http://localhost:3000/api/user/ \
+  -H "Authorization: <admin_access_token>" \
+  -H "Content-Type: application/json" \
+  -d '{"username":"appuser01","password":"appuser123"}'
+
+# 2. 代发令牌，拿到 sk 密钥
+curl -X POST http://localhost:3000/api/token/user \
+  -H "Authorization: <admin_access_token>" \
+  -H "Content-Type: application/json" \
+  -d '{"user_id":12,"name":"app_user_12","remain_quota":10}'
+```
+
+---
+
+### 6.8 管理员更新 / 删除他人令牌
+
+**接口：** `PUT /api/token/user`、`DELETE /api/token/user/:id`
+
+**权限：** Admin（Root 亦可）
+
+管理**其他用户**名下的令牌：加额度、停用、恢复启用、收紧模型白名单、删除。
+（自助接口 `PUT /api/token/`、`DELETE /api/token/:id` 只能操作自己的令牌。）
+
+**更新请求体：**
+
+```json
+{
+  "id": 15,
+  "name": "app_user_12",
+  "remain_quota": 20,
+  "expired_time": -1,
+  "unlimited_quota": false,
+  "models": null,
+  "subnet": null,
+  "status": 1
+}
+```
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `id` | int | 令牌 id（必填） |
+| `name` | string | 令牌名称（≤30 字符） |
+| `remain_quota` | number | 令牌额度，单位「元」 |
+| `expired_time` | int | 过期时间戳，`<=0` 表示永不过期 |
+| `unlimited_quota` | bool | 是否不限额 |
+| `models` | string | 可用模型白名单，null 表示不限制 |
+| `subnet` | string | 允许使用的网段，null 表示不限制 |
+| `status` | int | **可选**：1=启用 2=停用 3=过期 4=额度耗尽。**不传则保持原状态** |
+
+**与自助接口的关键差异：** 启用校验基于**提交后**的额度，
+因此「额度耗尽的令牌 → 加额度并恢复启用」**一次调用即可完成**：
+
+```bash
+# 一次调用：加额度到 8 元 + 恢复启用
+curl -X PUT http://localhost:3000/api/token/user \
+  -H "Authorization: <admin_access_token>" \
+  -H "Content-Type: application/json" \
+  -d '{"id":15,"name":"app_user_12","remain_quota":8,"expired_time":-1,"status":1}'
+```
+
+> 自助接口 `PUT /api/token/` 校验的是**改动前**的额度，额度耗尽的令牌必须分两步
+> （先只改额度 → 再用 `?status_only=1` 启用）。
+
+**删除：** `DELETE /api/token/user/:id`，令牌行被删除，历史消费日志仍保留
+（可按用户名 / 令牌名在 `/api/log/` 查到）。
+
+**权限边界：** 只能操作角色等级低于自己的用户（root 除外）的令牌，与代发令牌一致。
 
 ---
 
@@ -1083,10 +1200,13 @@ sk-xxxxxxxx-5    # 使用渠道 ID 为 5 的渠道
 | `/api/user/` | GET | 获取所有用户（分页 `?p=N`） |
 | `/api/user/search` | GET | 搜索用户 |
 | `/api/user/:id` | GET | 获取指定用户 |
-| `/api/user/` | POST | 创建用户 |
+| `/api/user/` | POST | 创建用户（响应 `data.id` / `data.username` 为新用户 id 与用户名） |
 | `/api/user/manage` | POST | 管理用户（禁用/启用/删除/提升/降级） |
 | `/api/user/` | PUT | 更新用户（管理员） |
 | `/api/user/:id` | DELETE | 删除用户 |
+| `/api/token/user` | POST | 管理员代发令牌（见 6.7） |
+| `/api/token/user` | PUT | 管理员更新他人令牌：额度 / 状态（见 6.8） |
+| `/api/token/user/:id` | DELETE | 管理员删除他人令牌（见 6.8） |
 | `/api/topup` | POST | 管理员充值 |
 
 **管理员充值请求体：**
