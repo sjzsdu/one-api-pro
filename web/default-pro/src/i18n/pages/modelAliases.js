@@ -1,7 +1,7 @@
 // modelAliases.js 用户与全局模型池界面文案
 // Localized copy for weighted model pools and session-aware test calls.
-// 版本: v0.0.28
-// 日期: 2026-11-22
+// 版本: v0.0.29
+// 日期: 2026-11-29
 // 作者: Codex
 export default {
   zh: {
@@ -23,7 +23,7 @@ export default {
     saved: '模型别名已保存', published: '全局模型别名已发布', failed: '操作失败，请重试', retry: '重试', refresh: '刷新',
     unknown: '能力信息未知，请测试目标模型是否满足业务要求。', context: '上下文长度', params: '已知支持参数',
     testNotice: '通过标准聊天接口发送一次短请求，按正常规则计费。请使用当前账号的 API 令牌。全局别名可直接加入令牌的模型限制；个人别名须允许实际候选模型。同名个人别名优先。',
-    token: '当前账号的 API 令牌', send: '发送测试请求', tokenRequired: '请输入当前账号的 API 令牌', success: '调用成功', timeout: '测试请求超时或已取消，请重试', resultModel: '响应模型',
+    token: '当前账号的 API 令牌', tokenPlaceholder: '选择当前账号的令牌', tokenEmpty: '当前账号还没有 API 令牌，请先在「令牌管理」创建。', send: '发送测试请求', tokenRequired: '请选择当前账号的 API 令牌', success: '调用成功', timeout: '测试请求超时或已取消，请重试', resultModel: '响应模型',
     session: '会话标识（可选）', newSession: '新会话', sessionPlaceholder: '留空则自动识别消息历史', testSessionHint: '连续测试保留同一标识；点击“新会话”观察分配。此弹窗只发送短测试，不验证自动历史匹配。',
     aliasCount: '最多配置 50 个模型别名', invalidAlias: '第 {index} 个别名须以英文字母开头，最多 64 位，仅含字母、数字、点、横线、下划线，且不能为 auto',
     duplicateAlias: '第 {index} 个别名与其他别名重复（不区分大小写）', targetCount: '第 {index} 个别名须配置 1–8 个候选模型',
@@ -50,7 +50,7 @@ export default {
     saved: 'Model aliases saved', published: 'Global model aliases published', failed: 'Operation failed. Please retry.', retry: 'Retry', refresh: 'Refresh',
     unknown: 'Capabilities unknown. Test whether the target meets your requirements.', context: 'Context length', params: 'Known supported parameters',
     testNotice: 'Sends one short request through the standard chat API with normal billing. Use an API token from this account. Tokens may allow a global alias directly; personal aliases require access to the actual candidates. Personal aliases take precedence over global aliases with the same name.',
-    token: 'API token from this account', send: 'Send test request', tokenRequired: 'Enter an API token from this account', success: 'Call succeeded', timeout: 'The test request timed out or was cancelled. Please retry.', resultModel: 'Response model',
+    token: 'API token from this account', tokenPlaceholder: 'Select a token from this account', tokenEmpty: 'No API tokens yet. Create one in Token management first.', send: 'Send test request', tokenRequired: 'Select an API token from this account', success: 'Call succeeded', timeout: 'The test request timed out or was cancelled. Please retry.', resultModel: 'Response model',
     session: 'Session ID (optional)', newSession: 'New session', sessionPlaceholder: 'Leave empty to recognize message history', testSessionHint: 'Repeated tests keep the same ID. Choose New session to observe assignment. This short test does not verify automatic history matching.',
     aliasCount: 'You can configure up to 50 aliases', invalidAlias: 'Alias {index} must start with a letter, contain at most 64 letters, numbers, dots, hyphens or underscores, and cannot be auto',
     duplicateAlias: 'Alias {index} duplicates another alias (case-insensitive)', targetCount: 'Alias {index} requires 1–8 candidate models',

@@ -1,7 +1,7 @@
 // modelAliases.js 模型池表单的兼容、校验和测试请求
 // Normalizes legacy aliases and validates session-aware weighted model pools.
-// 版本: v0.0.28
-// 日期: 2026-11-22
+// 版本: v0.0.29
+// 日期: 2026-11-29
 // 作者: Codex
 
 // buildModelAliasOptions labels catalog sources without changing model routing identities.
@@ -19,6 +19,16 @@ export function buildModelAliasOptions(models, metadata, unknownProviderLabel) {
     const providers = [...(providersByModel.get(model) || [])].sort()
     return { value: model, label: `${providers.length ? providers.join('/') : unknownProviderLabel}:${model}` }
   })
+}
+
+// buildMissingModelAliasOptions keeps saved candidates that are no longer offered in the picker.
+// 版本: v0.0.29
+// 日期: 2026-11-29
+export function buildMissingModelAliasOptions(savedTargets, availableModels, metadata, unknownProviderLabel) {
+  const known = new Set(availableModels || [])
+  const missing = [...new Set((savedTargets || []).map(target => (typeof target === 'string' ? target : target?.model)).filter(Boolean))]
+    .filter(model => !known.has(model))
+  return missing.length ? buildModelAliasOptions(missing, metadata, unknownProviderLabel) : []
 }
 
 // normalizeModelAlias builds an editable pool without mutating the API response.

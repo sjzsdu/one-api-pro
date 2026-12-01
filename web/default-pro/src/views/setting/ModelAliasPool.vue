@@ -1,7 +1,7 @@
 <template>
   <!-- ModelAliasPool 候选模型、权重与会话策略编辑 / Weighted candidates and session policy editor.
-       版本: v0.0.28
-       日期: 2026-11-22
+       版本: v0.0.29
+       日期: 2026-11-29
        作者: Codex -->
   <article class="pool-row" :class="{ 'editor-only': editorOnly }">
     <a-form layout="vertical">
@@ -14,7 +14,7 @@
       <div v-for="(target, targetIndex) in row.targets" :key="targetIndex" class="candidate-row">
         <div class="candidate-fields">
           <a-form-item :label="t('target')" class="model-field">
-            <GroupedModelSelect v-if="!readonly" v-model="target.model" :options="modelOptions" :metadata="metadata" :aria-label="`${t('target')} ${index + 1}-${targetIndex + 1}`" allow-search :disabled="disabled" :placeholder="t('select')" />
+            <GroupedModelSelect v-if="!readonly" v-model="target.model" :options="modelOptions" :prepend-options="prependModelOptions" :metadata="metadata" :aria-label="`${t('target')} ${index + 1}-${targetIndex + 1}`" allow-search :disabled="disabled" :placeholder="t('select')" />
             <span v-else class="model-name">{{ target.model }}</span>
           </a-form-item>
           <a-form-item :label="t('weight')" class="weight-field">
@@ -45,7 +45,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { buildModelAliasOptions } from '@/utils/modelAliases'
+import { buildModelAliasOptions, buildMissingModelAliasOptions } from '@/utils/modelAliases'
 import GroupedModelSelect from '@/components/GroupedModelSelect.vue'
 import messages from '@/i18n/pages/modelAliases'
 
@@ -57,6 +57,8 @@ const props = defineProps({
 const emit = defineEmits(['test', 'remove'])
 const { t, locale } = useI18n({ useScope: 'local', messages })
 const modelOptions = computed(() => buildModelAliasOptions(props.targets, props.metadata, t('unknownProvider')))
+// 已保存但不在当前候选列表里的模型（下线、改名或权限变化）也保留为选项，避免选中值退化成裸模型名。
+const prependModelOptions = computed(() => buildMissingModelAliasOptions(props.row.targets, props.targets, props.metadata, t('unknownProvider')))
 const aliasInput = ref(null)
 defineExpose({ focusAlias: () => aliasInput.value?.focus() })
 const totalWeight = computed(() => props.row.targets.reduce((sum, target) => sum + (Number(target.weight) || 0), 0))

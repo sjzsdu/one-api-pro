@@ -1,11 +1,11 @@
 // modelAliases.test.mjs 模型池表单兼容、校验与请求测试
 // Tests legacy aliases, pool validation, and session-aware test requests.
-// 版本: v0.0.28
-// 日期: 2026-11-22
+// 版本: v0.0.29
+// 日期: 2026-11-29
 // 作者: Codex
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { normalizeModelAlias, mergeModelAliasDraft, serializeModelAliases, validateModelAliases, buildAliasTestRequest, buildModelAliasOptions } from './modelAliases.js'
+import { normalizeModelAlias, mergeModelAliasDraft, serializeModelAliases, validateModelAliases, buildAliasTestRequest, buildModelAliasOptions, buildMissingModelAliasOptions } from './modelAliases.js'
 
 test('candidate labels combine distinct providers while preserving one raw model value', () => {
   const models = ['GLM', 'DeepSeek', 'GLM']
@@ -35,6 +35,21 @@ test('candidate labels use localized unknown sources without case-insensitive me
     { value: 'custom', label: '未知来源:custom' },
   ])
   assert.deepEqual(buildModelAliasOptions([], [], 'Unknown source'), [])
+})
+
+test('saved models missing from the candidate list keep a source-prefixed label', () => {
+  const saved = [
+    { model: 'doubao-seed-2.1-lite', weight: 1 },
+    { model: 'deepseek-v4.1-flash', weight: 1 },
+    { model: 'deepseek-v4-flash', weight: 1 },
+  ]
+  const available = ['deepseek-v4-flash']
+  const metadata = [{ model_name: 'deepseek-v4.1-flash', provider: 'deepseek' }]
+  assert.deepEqual(buildMissingModelAliasOptions(saved, available, metadata, '未知来源'), [
+    { value: 'doubao-seed-2.1-lite', label: '未知来源:doubao-seed-2.1-lite' },
+    { value: 'deepseek-v4.1-flash', label: 'deepseek:deepseek-v4.1-flash' },
+  ])
+  assert.deepEqual(buildMissingModelAliasOptions(['deepseek-v4-flash'], available, metadata, '未知来源'), [])
 })
 
 test('modal drafts and merged candidates never mutate the saved list', () => {
