@@ -476,5 +476,25 @@ test('rejects duplicate amount', () => {
 
 ---
 
-> 最后更新 / Last updated: 2026-09-07
+## 12. 项目 Skills / Project Skills
+
+仓库内置的 Agent Skill（`skills/` 目录），供 AI 助手按需加载：
+
+| Skill | 用途 |
+|---|---|
+| `skills/oneapi-wnbgj/` | 网关**模型能力**：模型发现、`/v1/*` 推理调用（对话 / 生图 / TTS / embedding / rerank / 视频）<br> Gateway model capabilities: discovery and `/v1/*` inference calls |
+| `skills/oneapi-user-api/` | 网关**账号接口**：`/api/*` 建号、令牌管理、余额与消费日志查询<br> Gateway account APIs: sign-up, token management, balance and usage logs |
+
+- 新增 / 修改 skill 遵循 `skill-creator` 规范：frontmatter 完整（name / description / license / metadata）、
+  `description` 单行且以触发词开头、正文 180–450 token、细节放 `references/`、可执行脚本放 `scripts/`
+  / Follow the `skill-creator` rules: complete frontmatter, single-line trigger-first description,
+  180–450 token body, details in `references/`, runnable scripts in `scripts/`
+- **接口变更时必须同步更新对应 skill**，skill 里的示例要跟真实实现一致
+  / Interface changes must update the matching skill so its examples stay accurate
+- 脚本凭据一律从环境变量读，**禁止内置任何 token**
+  / Scripts read credentials from environment variables only; never embed a token
+
+---
+
+> 最后更新 / Last updated: 2026-11-30
 > 版本 / Version: v0.0.10
