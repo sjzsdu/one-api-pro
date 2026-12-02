@@ -64,7 +64,8 @@ func SaveUserModelAliases(ctx context.Context, userId int, items []UserModelAlia
 	var available []string
 	var err error
 	if userId == 0 {
-		available, _, err = GetGlobalAliasTargets(ctx)
+		catalog, catalogErr := GetGlobalAliasTargets(ctx)
+		available, err = catalog.Available, catalogErr
 	} else {
 		var group string
 		group, err = GetUserGroup(userId)
@@ -125,25 +126,81 @@ func SaveUserModelAliases(ctx context.Context, userId int, items []UserModelAlia
 	return invalidateUserModelAliases(userId)
 }
 
-// GetUserAliasTargets returns routable models and optional catalog capabilities.
-// 版本: v0.0.28
-// 日期: 2026-11-22
-func GetUserAliasTargets(ctx context.Context, userId int) ([]string, []ModelCatalog, error) {
-	group, err := GetUserGroup(userId)
-	if err != nil {
-		return nil, nil, err
-	}
-	names, err := GetGroupModels(ctx, group)
-	if err != nil {
-		return nil, nil, err
-	}
-	metadata := []ModelCatalog{}
-	if len(names) > 0 {
-		if err = DB.Where("model_name IN ?", names).Order("updated_at DESC").Find(&metadata).Error; err != nil {
-			return nil, nil, err
+// AliasTargetCatalog 汇总别名候选项的可用模型、目录元数据与来源标签覆盖范围。
+// Available 与 Labeled 必须分开：前者是当前分组真正可调用的模型，
+// 后者还要包含已保存但当前不可用的候选，否则编辑弹窗无法显示它们的来源。
+// 版本: v0.0.29
+// 日期: 2026-12-01
+type AliasTargetCatalog struct {
+	// Available 当前分组可用的模型名，前端选择器只能从这里新增候选。
+	Available []string
+	// Metadata 目录元数据，覆盖可用模型与已保存候选。
+	Metadata []ModelCatalog
+	// Labeled 需要补齐来源标签的模型名（可用模型 ∪ 已保存候选）。
+	Labeled []string
+}
+
+// UserAliasTargetModels returns the concrete model names referenced by saved alias pools.
+// 版本: v0.0.29
+// 日期: 2026-12-01
+func UserAliasTargetModels(items []UserModelAlias) []string {
+	seen := map[string]bool{}
+	names := []string{}
+	for _, item := range items {
+		for _, target := range item.Targets {
+			name := strings.TrimSpace(target.Model)
+			if name == "" || seen[name] {
+				continue
+			}
+			seen[name] = true
+			names = append(names, name)
 		}
 	}
-	return names, metadata, nil
+	return names
+}
+
+// mergeModelNames unions two model name lists while preserving their order.
+// 版本: v0.0.29
+// 日期: 2026-12-01
+func mergeModelNames(base []string, extra []string) []string {
+	seen := make(map[string]bool, len(base)+len(extra))
+	merged := make([]string, 0, len(base)+len(extra))
+	for _, name := range append(append([]string{}, base...), extra...) {
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		merged = append(merged, name)
+	}
+	return merged
+}
+
+// GetUserAliasTargets returns routable models and optional catalog capabilities.
+// 已保存但当前分组已不可用的候选模型也纳入 Labeled 与目录查询，
+// 让编辑弹窗仍能显示它们的供应商来源，而不是退化成「未知来源」。
+// 版本: v0.0.29
+// 日期: 2026-12-01
+func GetUserAliasTargets(ctx context.Context, userId int) (AliasTargetCatalog, error) {
+	group, err := GetUserGroup(userId)
+	if err != nil {
+		return AliasTargetCatalog{}, err
+	}
+	available, err := GetGroupModels(ctx, group)
+	if err != nil {
+		return AliasTargetCatalog{}, err
+	}
+	saved, err := GetUserModelAliases(userId)
+	if err != nil {
+		saved = nil
+	}
+	labeled := mergeModelNames(available, UserAliasTargetModels(saved))
+	metadata := []ModelCatalog{}
+	if len(labeled) > 0 {
+		if err = DB.Where("model_name IN ?", labeled).Order("updated_at DESC").Find(&metadata).Error; err != nil {
+			return AliasTargetCatalog{}, err
+		}
+	}
+	return AliasTargetCatalog{Available: available, Metadata: metadata, Labeled: labeled}, nil
 }
 
 // ErrUserModelAliasTargetUnavailable identifies a saved alias whose target is no longer allowed.
@@ -295,12 +352,14 @@ func GetEffectiveUserModelAliases(userId int) ([]UserModelAlias, error) {
 }
 
 // GetGlobalAliasTargets lists enabled concrete models across all groups for root configuration.
-// 版本: v0.0.28
-// 日期: 2026-11-22
-func GetGlobalAliasTargets(ctx context.Context) ([]string, []ModelCatalog, error) {
+// 已保存但已从所有渠道下线的候选模型也纳入 Labeled，
+// 让编辑弹窗仍能显示它们的供应商来源，而不是退化成「未知来源」。
+// 版本: v0.0.29
+// 日期: 2026-12-01
+func GetGlobalAliasTargets(ctx context.Context) (AliasTargetCatalog, error) {
 	var channels []Channel
 	if err := DB.Where("status = ?", ChannelStatusEnabled).Find(&channels).Error; err != nil {
-		return nil, nil, err
+		return AliasTargetCatalog{}, err
 	}
 	names := []string{}
 	seen := map[string]bool{}
@@ -313,13 +372,18 @@ func GetGlobalAliasTargets(ctx context.Context) ([]string, []ModelCatalog, error
 			}
 		}
 	}
+	saved, err := GetUserModelAliases(0)
+	if err != nil {
+		saved = nil
+	}
+	labeled := mergeModelNames(names, UserAliasTargetModels(saved))
 	metadata := []ModelCatalog{}
-	if len(names) > 0 && DB.Migrator().HasTable(&ModelCatalog{}) {
-		if err := DB.Where("model_name IN ?", names).Find(&metadata).Error; err != nil {
-			return nil, nil, err
+	if len(labeled) > 0 && DB.Migrator().HasTable(&ModelCatalog{}) {
+		if err := DB.Where("model_name IN ?", labeled).Find(&metadata).Error; err != nil {
+			return AliasTargetCatalog{}, err
 		}
 	}
-	return names, metadata, nil
+	return AliasTargetCatalog{Available: names, Metadata: metadata, Labeled: labeled}, nil
 }
 
 // ErrAliasPoolCooling is transient and should be surfaced as HTTP 503.

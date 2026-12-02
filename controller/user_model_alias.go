@@ -106,15 +106,16 @@ func UpdateUserModelAliases(c *gin.Context) {
 }
 
 // GetUserAliasTargets returns concrete group models with optional discovery capabilities.
-// 版本: v0.0.28
-// 日期: 2026-11-22
+// 版本: v0.0.29
+// 日期: 2026-12-01
 func GetUserAliasTargets(c *gin.Context) {
-	names, metadata, err := model.GetUserAliasTargets(c.Request.Context(), c.GetInt(ctxkey.Id))
+	catalog, err := model.GetUserAliasTargets(c.Request.Context(), c.GetInt(ctxkey.Id))
 	if err != nil {
 		c.JSON(200, gin.H{"success": false, "message": err.Error()})
 		return
 	}
-	c.JSON(200, gin.H{"success": true, "message": "", "data": gin.H{"models": names, "metadata": enrichAliasTargetMetadata(names, metadata)}})
+	// Labeled 覆盖已保存但当前不可用的候选模型，避免它们在编辑弹窗里显示成「未知来源」。
+	c.JSON(200, gin.H{"success": true, "message": "", "data": gin.H{"models": catalog.Available, "metadata": enrichAliasTargetMetadata(catalog.Labeled, catalog.Metadata)}})
 }
 
 // GetGlobalModelAliases exposes explicitly published aliases to root administrators.
@@ -148,15 +149,15 @@ func UpdateGlobalModelAliases(c *gin.Context) {
 }
 
 // GetGlobalAliasTargets exposes enabled models across groups for root configuration.
-// 版本: v0.0.28
-// 日期: 2026-11-22
+// 版本: v0.0.29
+// 日期: 2026-12-01
 func GetGlobalAliasTargets(c *gin.Context) {
-	names, metadata, err := model.GetGlobalAliasTargets(c.Request.Context())
+	catalog, err := model.GetGlobalAliasTargets(c.Request.Context())
 	if err != nil {
 		c.JSON(200, gin.H{"success": false, "message": err.Error()})
 		return
 	}
-	c.JSON(200, gin.H{"success": true, "data": gin.H{"models": names, "metadata": enrichAliasTargetMetadata(names, metadata)}})
+	c.JSON(200, gin.H{"success": true, "data": gin.H{"models": catalog.Available, "metadata": enrichAliasTargetMetadata(catalog.Labeled, catalog.Metadata)}})
 }
 
 // GetEffectiveModelAliases returns only caller-visible candidates with their source.
