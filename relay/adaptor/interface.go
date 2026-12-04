@@ -40,6 +40,29 @@ type AudioSpeechHandler interface {
 	AudioSpeechResponse(c *gin.Context, resp *http.Response, meta *meta.Meta) (*model.AudioSpeechResponse, *model.ErrorWithStatusCode)
 }
 
+// AudioSpeechErrorTranslator is an optional capability for native TTS adaptors
+// whose upstream reports failures at the HTTP layer. It lets the adapter expose
+// the upstream message and turn 401/403 into an actionable key-type hint instead
+// of the generic "bad response status code".
+//
+// 可选能力：把原生 TTS 的 HTTP 级错误翻译成明确的上游 message/状态码。
+// 未实现的渠道继续走 RelayErrorHandler，行为不变。
+// 版本: v0.0.29
+// 日期: 2026-12-04
+type AudioSpeechErrorTranslator interface {
+	TranslateAudioSpeechError(resp *http.Response) *model.ErrorWithStatusCode
+}
+
+// SpeechProbeVoiceProvider is an optional capability used by the channel test
+// button to pick a safe default voice for TTS models.
+//
+// 可选能力：为渠道测试提供默认音色，避免测试按钮要求用户先填 voice。
+// 版本: v0.0.29
+// 日期: 2026-12-04
+type SpeechProbeVoiceProvider interface {
+	SpeechProbeVoice(modelName string) string
+}
+
 // ImageRequestRewriter is an optional capability implemented by adaptors that
 // need to rewrite the OpenAI image request into a provider-specific shape.
 // The image handler replaced its hard-coded channel-ID whitelist with this
