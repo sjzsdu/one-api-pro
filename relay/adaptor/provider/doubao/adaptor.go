@@ -1,7 +1,7 @@
 // adaptor.go 火山方舟（豆包）渠道 URL 构造与模型能力列表
 // Doubao (Volcano Ark) channel URL building and model capability list.
-// 版本: v0.0.28
-// 日期: 2026-11-21
+// 版本: v0.0.29
+// 日期: 2026-12-04
 // 作者: opencode
 package doubao
 
@@ -19,6 +19,10 @@ import (
 
 type Adaptor struct {
 	*oa.Adaptor
+
+	// speechFormat 记录本次语音请求的 response_format，供响应阶段设置
+	// Content-Type。适配器实例由 registry 按请求新建，不存在并发共享。
+	speechFormat string
 }
 
 // ModelList 是能力清单：历史模型名必须长期保留，已有渠道仍按这些名字路由。
@@ -99,6 +103,26 @@ func arkVersionedBase(baseURL string) string {
 // 语音控制台的 X-Api-Key（并非方舟的 Bearer key）。
 const volcTTSEndpoint = "https://openspeech.bytedance.com/api/v3/tts/unidirectional"
 
+// volcTTSEndpointFor 允许渠道 base_url 覆盖语音端点：
+//   - 渠道仍使用方舟默认 base_url（ark.cn-beijing.volces.com）或留空时用固定端点；
+//   - 填完整端点（以 /tts/unidirectional 结尾）时原样使用；
+//   - 填 /api/v3 或其它主机/前缀时补全 V3 路径，便于以后换域名或走代理。
+func volcTTSEndpointFor(baseURL string) string {
+	base := strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	switch {
+	case base == "", strings.Contains(base, "ark.cn-beijing.volces.com"):
+		return volcTTSEndpoint
+	case strings.HasSuffix(base, "/tts/unidirectional"):
+		return base
+	case strings.HasSuffix(base, "/api/v3/tts"):
+		return base + "/unidirectional"
+	case strings.HasSuffix(base, "/api/v3"):
+		return base + "/tts/unidirectional"
+	default:
+		return base + "/api/v3/tts/unidirectional"
+	}
+}
+
 // SetupRequestHeader 为语音合成设置火山原生鉴权头；其余模式沿用 openai 的 Bearer。
 // 版本: v0.0.28
 // 日期: 2026-11-23
@@ -121,7 +145,7 @@ func (a *Adaptor) GetRequestURL(meta *meta.Meta) (string, error) {
 	case relaymode.Embeddings:
 		return fmt.Sprintf("%s/embeddings", arkVersionedBase(meta.BaseURL)), nil
 	case relaymode.AudioSpeech:
-		return volcTTSEndpoint, nil
+		return volcTTSEndpointFor(meta.BaseURL), nil
 	default:
 	}
 	return "", fmt.Errorf("unsupported relay mode %d for doubao", meta.Mode)
