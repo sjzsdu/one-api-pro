@@ -1,7 +1,7 @@
 // inference_probe.go 按操作执行管理员渠道能力探测
 // Uses operation-specific requests and requires explicit confirmation for billable generation.
-// 版本: v0.0.28
-// 日期: 2026-11-23
+// 版本: v0.0.29
+// 日期: 2026-12-04
 // 作者: Codex
 package controller
 
@@ -317,6 +317,12 @@ func runSpeechProbe(c *gin.Context, a adaptor.Adaptor, m *meta.Meta, actual stri
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
+		// 原生 TTS 适配器可以给出比状态码更有用的上游原文（如语音 key 类型错误）。
+		if translator, ok := a.(adaptor.AudioSpeechErrorTranslator); ok {
+			if respErr := translator.TranslateAudioSpeechError(resp); respErr != nil {
+				return nil, errors.New(respErr.Message)
+			}
+		}
 		return nil, fmt.Errorf("speech upstream returned status %d", resp.StatusCode)
 	}
 
