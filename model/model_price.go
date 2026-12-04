@@ -241,6 +241,11 @@ var defaultModelPrices = []ModelPrice{
 	{ModelName: "cosyvoice-v3-plus", InputPrice: 1.6, OutputPrice: 0, BillingType: BillingTypeToken, Enabled: true},
 	{ModelName: "qwen-audio-3.1-tts-flash", InputPrice: 1.2, OutputPrice: 0, BillingType: BillingTypeToken, Enabled: true},
 	{ModelName: "qwen-audio-3.1-tts-plus", InputPrice: 2.4, OutputPrice: 0, BillingType: BillingTypeToken, Enabled: true},
+	// 豆包语音合成 2.0（火山 seed-tts-2.0）：按 Unicode 字符计费，InputPrice 为
+	// 每百万字符的网关售价（元）。数值为占位值，需按火山官方商务价在「定价」页校准。
+	// 日期: 2026-12-04
+	{ModelName: "seed-tts-2.0", InputPrice: 30, OutputPrice: 0, BillingType: BillingTypeToken, Enabled: true},
+	{ModelName: "seed-tts-2.0-standard", InputPrice: 30, OutputPrice: 0, BillingType: BillingTypeToken, Enabled: true},
 	{ModelName: "text-embedding-3-small", InputPrice: 0.02, OutputPrice: 0, BillingType: BillingTypeToken, Enabled: true},
 	{ModelName: "text-embedding-3-large", InputPrice: 0.13, OutputPrice: 0, BillingType: BillingTypeToken, Enabled: true},
 	{ModelName: "gemini-1.5-pro", InputPrice: 1.25, OutputPrice: 5, CachedPrice: 0.3125, BillingType: BillingTypeToken, Enabled: true},
@@ -324,6 +329,27 @@ func InitFallbackPrice() error {
 		return err
 	}
 	logger.SysLog("initialized fallback model price (*)")
+	return nil
+}
+
+// InitSeedTTSPrice 幂等补插豆包语音合成模型价目。
+// InitDefaultPrices 在存量库上会因「表非空」直接跳过，导致新增的 seed-tts-2.0
+// 没有价格、请求被 model price not found 拒绝。这里按模型名补插，已存在或
+// 管理员改过的单价不会被覆盖。
+// 版本: v0.0.29
+// 日期: 2026-12-04
+func InitSeedTTSPrice() error {
+	for i := range defaultModelPrices {
+		p := defaultModelPrices[i]
+		if p.ModelName != "seed-tts-2.0" && p.ModelName != "seed-tts-2.0-standard" {
+			continue
+		}
+		p.CreatedAt = helper.GetTimestamp()
+		p.UpdatedAt = helper.GetTimestamp()
+		if err := DB.Clauses(clause.OnConflict{DoNothing: true}).Create(&p).Error; err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
