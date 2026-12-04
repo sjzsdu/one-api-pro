@@ -47,6 +47,8 @@ order: 1
 
 完整清单见 [Provider 全清单](./provider-list)。凡是走 **OpenAI 兼容协议** 的中转站都可以直接复用 `openai` 类型：填好 `base_url` 与 `models`，再通过 `model_mapping` 校正模型名即可。
 
+豆包语音合成（`seed-tts-2.0`）使用火山语音原生协议与语音专属 API Key，接入步骤见 [豆包语音渠道接入](./doubao-tts)。
+
 ## 下一步
 
 - 新建你的第一条渠道 → [新增渠道](./add-channel)
