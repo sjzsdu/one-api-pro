@@ -198,6 +198,12 @@ func InitDB() {
 	if err = InitFallbackPrice(); err != nil {
 		appLogger.SysError("failed to initialize fallback price: " + err.Error())
 	}
+	if err = InitSeedTTSPrice(); err != nil {
+		appLogger.SysError("failed to initialize seed tts price: " + err.Error())
+	}
+	if err = InitDefaultModelAliases(); err != nil {
+		appLogger.SysError("failed to initialize default model aliases: " + err.Error())
+	}
 
 	// Parallel cache initialization for faster startup
 	var wg sync.WaitGroup
