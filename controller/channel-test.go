@@ -3,6 +3,7 @@ package controller
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,6 +31,7 @@ import (
 	"github.com/modelbus/one-api-pro/relay/adaptor/openai"
 	"github.com/modelbus/one-api-pro/relay/handler"
 	"github.com/modelbus/one-api-pro/relay/meta"
+	"github.com/modelbus/one-api-pro/relay/registry"
 	"github.com/modelbus/one-api-pro/relay/relaymode"
 	relaymodel "github.com/modelbus/one-api-pro/relay/schema"
 )
@@ -57,6 +59,29 @@ func isEmbeddingTestModel(modelName string) bool {
 		strings.Contains(modelName, "/bge") ||
 		strings.Contains(modelName, "gte-") ||
 		strings.Contains(modelName, "bce-embedding")
+}
+
+// testSpeechChannel 用一句短文本验证 TTS 渠道，返回音频字节数而不是 JSON 错误。
+// 版本: v0.0.29
+// 日期: 2026-12-04
+func testSpeechChannel(c *gin.Context, adaptor relayadaptor.Adaptor, meta *meta.Meta, modelName, voice string) (string, error, *relaymodel.Error) {
+	input, err := json.Marshal(&relaymodel.AudioSpeechRequest{
+		Model:          modelName,
+		Input:          "语音合成渠道测试",
+		Voice:          voice,
+		ResponseFormat: "wav",
+	})
+	if err != nil {
+		return "", err, nil
+	}
+	media, err := runSpeechProbe(c, adaptor, meta, modelName, input)
+	if err != nil {
+		return "", err, nil
+	}
+	if media == nil || media.Base64 == "" {
+		return "", errors.New("speech test returned no audio"), nil
+	}
+	return fmt.Sprintf("speech ok, audio bytes: %d", base64.StdEncoding.DecodedLen(len(media.Base64))), nil, nil
 }
 
 // isNativeMultimodalTestModel reports whether a model is served only by the
@@ -216,6 +241,21 @@ func testChannel(ctx context.Context, channel *model.Channel, request *relaymode
 	// non-compatible-mode DashScope endpoint. Route the test the same way the
 	// production relay does; otherwise /v1/embeddings returns 404 and a healthy
 	// channel/model is reported as broken.
+	// TTS 模型不能走 chat 转换：用一句短文本实际合成，并校验返回的是音频。
+	if voiceProvider, ok := adaptor.(relayadaptor.SpeechProbeVoiceProvider); ok {
+		provider := registry.IDByLegacyType(channel.Type)
+		capability, capabilityErr := model.GetModelCapabilities(provider, modelName)
+		speech, isSpeech := capability.Operations["audio.speech"]
+		if capabilityErr == nil && isSpeech {
+			voice := strings.TrimSpace(voiceProvider.SpeechProbeVoice(modelName))
+			if voice == "" && len(speech.Limits.Voices) > 0 {
+				voice = speech.Limits.Voices[0]
+			}
+			if voice != "" {
+				return testSpeechChannel(c, adaptor, meta, modelName, voice)
+			}
+		}
+	}
 	if isNativeMultimodalTestModel(modelName) {
 		if _, ok := adaptor.(relayadaptor.MultimodalEmbeddingURLer); ok {
 			message, nativeErr, nativeOpenAIErr := testNativeMultimodalEmbedding(c, adaptor, meta, modelName)
