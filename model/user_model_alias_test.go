@@ -151,3 +151,32 @@ func TestUserModelAliases_LegacyCase(t *testing.T) {
 		}
 	}
 }
+
+// TestInitDefaultModelAliases_SeedsDoubaoTTS verifies the built-in alias is a model-config row.
+// 版本: v0.0.29
+// 日期: 2026-12-04
+func TestInitDefaultModelAliases_SeedsDoubaoTTS(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.AutoMigrate(&UserModelAlias{}); err != nil {
+		t.Fatal(err)
+	}
+	withTestDB(t, db)
+	if err = InitDefaultModelAliases(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ResolveUserModelAlias(0, "doubao-tts")
+	if err != nil || got != "seed-tts-2.0" {
+		t.Fatalf("expected doubao-tts => seed-tts-2.0, got %q (%v)", got, err)
+	}
+	if err = InitDefaultModelAliases(); err != nil {
+		t.Fatal(err)
+	}
+	var count int64
+	db.Model(&UserModelAlias{}).Where("alias = ?", "doubao-tts").Count(&count)
+	if count != 1 {
+		t.Fatalf("expected exactly one seeded alias, got %d", count)
+	}
+}
