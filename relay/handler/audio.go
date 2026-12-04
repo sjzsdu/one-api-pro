@@ -1,7 +1,7 @@
 // audio.go 音频中继、原生语音适配与成功后计费
 // Relays audio and settles native speech only after validated media delivery.
-// 版本: v0.0.28
-// 日期: 2026-11-23
+// 版本: v0.0.29
+// 日期: 2026-12-04
 // 作者: Codex
 package controller
 
@@ -294,6 +294,13 @@ func RelayAudioHelper(c *gin.Context, relayMode int) (outErr *relaymodel.ErrorWi
 		resp.Body = io.NopCloser(bytes.NewBuffer(responseBody))
 	}
 	if resp.StatusCode != http.StatusOK {
+		// 原生 TTS 可以自行翻译 HTTP 错误（例如区分「key 不是语音专属 key」），
+		// 未实现的渠道保持原有 RelayErrorHandler 行为。
+		if useNativeSpeech {
+			if translator, ok := speechAdaptor.(adaptorpkg.AudioSpeechErrorTranslator); ok {
+				return translator.TranslateAudioSpeechError(resp)
+			}
+		}
 		return RelayErrorHandler(resp)
 	}
 
