@@ -1,7 +1,7 @@
 // user_model_alias.go 用户独立的业务模型别名
 // Persists account-local aliases without changing channel mappings.
-// 版本: v0.0.28
-// 日期: 2026-11-22
+// 版本: v0.0.29
+// 日期: 2026-12-04
 // 作者: Codex
 package model
 
@@ -318,6 +318,31 @@ func normalizeAliasPool(item *UserModelAlias) error {
 	raw, err := json.Marshal(item.Targets)
 	item.TargetsJSON = string(raw)
 	return err
+}
+
+// InitDefaultModelAliases 幂等写入全局别名 doubao-tts → seed-tts-2.0。
+// 该映射是「模型配置」而非 handler 硬编码：管理员可在后台模型别名页修改或删除，
+// 已存在同名别名时不会覆盖。
+// 版本: v0.0.29
+// 日期: 2026-12-04
+func InitDefaultModelAliases() error {
+	const alias = "doubao-tts"
+	var count int64
+	if err := DB.Model(&UserModelAlias{}).Where("user_id = ? AND alias = ?", 0, alias).Count(&count).Error; err != nil {
+		return err
+	}
+	if count > 0 {
+		return nil
+	}
+	item := UserModelAlias{
+		UserId:      0,
+		Alias:       alias,
+		TargetModel: "seed-tts-2.0",
+	}
+	if err := normalizeAliasPool(&item); err != nil {
+		return err
+	}
+	return DB.Create(&item).Error
 }
 
 // GetEffectiveUserModelAliases merges personal settings over explicitly published global aliases.
