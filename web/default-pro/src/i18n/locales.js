@@ -42,6 +42,7 @@ const base = {
       orders: '订单',
       models: '模型',
       modelAliases: '模型别名',
+      help: '帮助',
     },
     layout: {
       breadcrumbHome: '首页',
@@ -723,6 +724,7 @@ const base = {
       modelQuiz: '模型测验',
       models: '模型',
       notFound: '页面不存在',
+      help: '帮助',
       baseTitle: '企业级AI API 网关',
     },
   },
@@ -768,6 +770,7 @@ const base = {
       orders: 'Orders',
       models: 'Models',
       modelAliases: 'Model Aliases',
+      help: 'Help',
     },
     layout: {
       breadcrumbHome: 'Home',
@@ -1446,6 +1449,7 @@ const base = {
       modelQuiz: 'Model Quiz',
       models: 'Models',
       notFound: 'Page Not Found',
+      help: 'Help',
       baseTitle: 'Enterprise AI API Gateway',
     },
   },

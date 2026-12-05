@@ -90,6 +90,7 @@ const routes = [
       { path: 'chat', name: 'Chat', component: () => import('@/views/chat/Chat.vue'), meta: { title: 'route.chat' } },
       { path: 'model-quiz', name: 'ModelQuiz', component: () => import('@/views/model-quiz/ModelQuiz.vue'), meta: { title: 'route.modelQuiz' } },
       { path: 'models', name: 'ModelCatalog', component: () => import('@/views/model-catalog/ModelCatalog.vue'), meta: { title: 'route.models', admin: true } },
+      { path: 'help', name: 'Help', component: () => import('@/views/help/HelpCenter.vue'), meta: { title: 'route.help' } },
     ],
   },
   {

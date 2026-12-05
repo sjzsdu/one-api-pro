@@ -49,6 +49,10 @@
           <template #icon><icon-file /></template>
           {{ $t('menu.log') }}
         </a-menu-item>
+        <a-menu-item key="/help" role="menuitem" tabindex="0" :aria-current="route.path === '/help' ? 'page' : undefined" @keydown="handleMenuKeydown($event, '/help')">
+          <template #icon><icon-question-circle /></template>
+          {{ $t('menu.help') }}
+        </a-menu-item>
         <a-menu-item v-if="!authStore.isAdmin" key="/setting/personal" role="menuitem" tabindex="0" :aria-current="route.path === '/setting/personal' ? 'page' : undefined" @keydown="handleMenuKeydown($event, '/setting/personal')">
           <template #icon><icon-settings /></template>
           {{ $t('menu.modelAliases') }}
@@ -180,7 +184,7 @@ import { useI18n } from 'vue-i18n'
 import { Message } from '@arco-design/web-vue'
 import { useAuthStore } from '@/stores/auth'
 import { useStatusStore } from '@/stores/status'
-import { IconDashboard, IconMessage, IconApps, IconBook, IconCode, IconGift, IconArchive, IconUserGroup, IconCalendar, IconFile, IconSettings, IconExport, IconUser, IconDown, IconStorage, IconBarChart, IconCopy } from '@arco-design/web-vue/es/icon'
+import { IconDashboard, IconMessage, IconApps, IconBook, IconCode, IconGift, IconArchive, IconUserGroup, IconCalendar, IconFile, IconSettings, IconExport, IconUser, IconDown, IconStorage, IconBarChart, IconCopy, IconQuestionCircle } from '@arco-design/web-vue/es/icon'
 import LangSwitcher from '@/components/LangSwitcher.vue'
 import api from '@/api'
 import logoPng from '@/assets/logo.png'
