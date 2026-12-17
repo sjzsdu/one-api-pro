@@ -112,7 +112,8 @@ def save_or_print(raw, headers, out):
 
 def show_headers(headers):
     for key, label in (("X-Inference-Id", "inference_id"), ("x-should-retry", "should_retry"),
-                       ("X-Inference-Status", "inference_status"), ("Idempotency-Key", "idempotency_key")):
+                       ("X-Inference-Status", "inference_status"), ("Idempotency-Key", "idempotency_key"),
+                       ("X-Channel-Id", "channel_id"), ("X-Provider", "provider")):
         value = next((v for k, v in headers.items() if k.lower() == key.lower()), None)
         if value is not None:
             print(f"{label}: {value}", file=sys.stderr)
