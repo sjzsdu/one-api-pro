@@ -40,6 +40,13 @@ func (h *ChannelActionHandler) Handle(ctx *ErrorContext) bool {
 	case errcode.ActionDisable:
 		if config.AutomaticDisableChannelEnabled {
 			monitor.DisableChannel(ctx.ChannelId, ctx.ChannelName, h.getDisableReason(ctx))
+		} else {
+			// 自动禁用关闭时不能什么都不做：401/402/403 渠道若不隔离，每次请求
+			// 仍会等概率抽中它。降级为冷却——只隔离一段时间，不改渠道状态，
+			// 尊重「关闭自动禁用」的配置意图。
+			// Fall back to cooldown when auto-disable is off, so a bad channel is
+			// at least isolated instead of staying fully eligible forever.
+			h.applyCooldown(ctx, effectiveCfg.CooldownSeconds, fmt.Sprintf("upstream_%d", ctx.StatusCode))
 		}
 	case errcode.ActionCooldown:
 		h.applyCooldown(ctx, effectiveCfg.CooldownSeconds, fmt.Sprintf("upstream_%d", ctx.StatusCode))

@@ -1,5 +1,5 @@
-// channel_action_test.go 渠道失败处置回归：传输层超时短冷却
-// Regression tests for the transport-failure cooldown.
+// channel_action_test.go 渠道失败处置回归：超时冷却与 401 降级冷却
+// Regression tests for transport-failure cooldown and the auto-disable-off fallback.
 // 版本: v0.0.29
 // 日期: 2026-12-16
 // 作者: opencode
@@ -55,6 +55,31 @@ func newActionContext(status int, code any, message string) *ErrorContext {
 		ChannelId:       11,
 		ChannelName:     "action-test",
 		CooldownSeconds: 60,
+	}
+}
+
+// 自动禁用关闭时，401 不能既不禁用也不冷却——否则坏渠道永远留在候选池里，
+// 每次请求都等概率抽中它（2026-12 反馈）。
+func TestChannelAction_401WithoutAutoDisableCoolsDown(t *testing.T) {
+	handler, router := newChannelActionFixture(t)
+	oldAuto := config.AutomaticDisableChannelEnabled
+	config.AutomaticDisableChannelEnabled = false
+	t.Cleanup(func() { config.AutomaticDisableChannelEnabled = oldAuto })
+
+	handler.Handle(newActionContext(http.StatusUnauthorized, "invalid_api_key", "invalid api key"))
+
+	if !router.IsInCooldown(11) {
+		t.Fatal("401 channel should cool down when auto-disable is off")
+	}
+	var channel dbmodel.Channel
+	if err := dbmodel.DB.First(&channel, 11).Error; err != nil {
+		t.Fatal(err)
+	}
+	if channel.Status != dbmodel.ChannelStatusEnabled {
+		t.Fatalf("channel status = %d, auto-disable is off so status must stay enabled", channel.Status)
+	}
+	if channel.LastError == "" {
+		t.Fatal("last_error should record the upstream 401")
 	}
 }
 
