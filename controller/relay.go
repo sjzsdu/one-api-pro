@@ -102,6 +102,11 @@ func Relay(c *gin.Context) {
 	group := c.GetString(ctxkey.Group)
 	originalModel := c.GetString(ctxkey.OriginalModel)
 
+	// attempted 记录本次请求已经用过的渠道，重试时整体排除。只排上一个失败渠道
+	// 时，池子里有多个坏渠道重试仍会撞上（2026-12 反馈）。
+	// Channels already used by this request; retries exclude all of them.
+	attempted := map[int]bool{channelId: true}
+
 	cooldownSeconds := getChannelCooldownSeconds(channelId)
 	errCtx := interceptor.BuildErrorContext(c, bizErr, channelId, channelName, cooldownSeconds)
 	processedErr := errorHandlerChain.Process(errCtx)
@@ -132,7 +137,7 @@ func Relay(c *gin.Context) {
 		})
 	}
 	for i := retryTimes; i > 0; i-- {
-		ch, err := routeChannel(c, group, originalModel, userId, i != retryTimes, lastFailedChannelId)
+		ch, err := routeChannel(c, group, originalModel, userId, i != retryTimes, attempted)
 		if err != nil {
 			logger.Errorf(ctx, "routeChannel failed: %+v", err)
 			break
@@ -148,6 +153,7 @@ func Relay(c *gin.Context) {
 			}
 		}
 
+		attempted[ch.Id] = true
 		middleware.SetupContextForSelectedChannel(c, ch, originalModel)
 		requestBody, err := common.GetRequestBody(c)
 		c.Request.Body = io.NopCloser(bytes.NewBuffer(requestBody))
@@ -224,12 +230,16 @@ func Relay(c *gin.Context) {
 	}
 }
 
-func routeChannel(c *gin.Context, group, modelName string, userId int, ignoreFirstPriority bool, excludedChannelId int) (*dbmodel.Channel, error) {
+func routeChannel(c *gin.Context, group, modelName string, userId int, ignoreFirstPriority bool, excluded map[int]bool) (*dbmodel.Channel, error) {
 	candidates := middleware.OperationChannelCandidates(c, group, modelName)
 	if len(candidates) == 0 {
 		return nil, fmt.Errorf("no channel supports requested operation")
 	}
-	req := &channelrouter.RouteRequest{Group: group, Model: modelName, UserId: userId, IgnoreFirstPriority: ignoreFirstPriority, ExcludedChannelId: excludedChannelId}
+	excludedIds := make([]int, 0, len(excluded))
+	for id := range excluded {
+		excludedIds = append(excludedIds, id)
+	}
+	req := &channelrouter.RouteRequest{Group: group, Model: modelName, UserId: userId, IgnoreFirstPriority: ignoreFirstPriority, ExcludedChannelIds: excludedIds}
 	r := channelrouter.DefaultRouter
 	if r == nil {
 		r = channelrouter.NewChannelRouter()
@@ -285,7 +295,7 @@ func tryAutoModelFallback(c *gin.Context, group string, relayMode int, prevErr *
 		})
 		return prevErr, false
 	}
-	channel, err := routeChannel(c, group, selected, userId, false, 0)
+	channel, err := routeChannel(c, group, selected, userId, false, nil)
 	if err != nil {
 		modelrouter.LogFallbackEvent(c.Request.Context(), modelrouter.FallbackEvent{
 			FailedModel:   failedModel,
