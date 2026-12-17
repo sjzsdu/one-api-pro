@@ -93,6 +93,7 @@ func Relay(c *gin.Context) {
 		return
 	}
 	if model.ExecutionMayHaveSucceeded(bizErr) {
+		feedbackTransportFailure(c, bizErr, channelId)
 		c.Header("x-should-retry", "false")
 		c.JSON(bizErr.StatusCode, gin.H{"error": bizErr.Error})
 		return
@@ -173,6 +174,7 @@ func Relay(c *gin.Context) {
 			return
 		}
 		if model.ExecutionMayHaveSucceeded(bizErr) {
+			feedbackTransportFailure(c, bizErr, ch.Id)
 			c.Header("x-should-retry", "false")
 			c.JSON(bizErr.StatusCode, gin.H{"error": bizErr.Error})
 			return
@@ -245,6 +247,25 @@ func routeChannel(c *gin.Context, group, modelName string, userId int, ignoreFir
 		r = channelrouter.NewChannelRouter()
 	}
 	return r.Route(c.Request.Context(), req, candidates)
+}
+
+// feedbackTransportFailure 为传输层失败的渠道补记健康反馈（last_error / 冷却 /
+// 失败计数）。outcome_unknown 类错误计费结果未知、禁止跨渠道重放，但渠道仍要
+// 为超时付出代价，否则慢渠道永远不会被隔离，下次请求还会被抽中（2026-12 反馈）。
+// Records health feedback for a channel that failed before any upstream status.
+//
+// 只做反馈，不改变「禁止重放」的语义：调用方拿到的依旧是原始 outcome_unknown。
+// 版本: v0.0.29
+// 日期: 2026-12-17
+func feedbackTransportFailure(c *gin.Context, bizErr *model.ErrorWithStatusCode, channelId int) {
+	if errorHandlerChain == nil || !interceptor.IsTransportFailure(bizErr) {
+		return
+	}
+	channelName := c.GetString(ctxkey.ChannelName)
+	cooldownSeconds := getChannelCooldownSeconds(channelId)
+	errCtx := interceptor.BuildErrorContext(c, bizErr, channelId, channelName, cooldownSeconds)
+	errorHandlerChain.Process(errCtx)
+	monitor.Emit(channelId, false)
 }
 
 func requestFeaturesFromContext(c *gin.Context) *modelrouter.RequestFeatures {
