@@ -19,12 +19,23 @@ func (f *ExcludedChannelFilter) Name() string {
 }
 
 func (f *ExcludedChannelFilter) Filter(_ context.Context, candidates []*model.Channel, req *RouteRequest) []*model.Channel {
-	if req.ExcludedChannelId <= 0 {
+	if req.ExcludedChannelId <= 0 && len(req.ExcludedChannelIds) == 0 {
 		return candidates
+	}
+	// 单个 ExcludedChannelId 与批量 ExcludedChannelIds 取并集：老调用方语义不变，
+	// 重试循环则把本轮已经失败过的渠道一次性全部排除。
+	// Union the legacy single id with the batch list so retries never re-roll a
+	// channel that already failed within this request.
+	excluded := make(map[int]bool, len(req.ExcludedChannelIds)+1)
+	if req.ExcludedChannelId > 0 {
+		excluded[req.ExcludedChannelId] = true
+	}
+	for _, id := range req.ExcludedChannelIds {
+		excluded[id] = true
 	}
 	result := make([]*model.Channel, 0, len(candidates))
 	for _, ch := range candidates {
-		if ch.Id != req.ExcludedChannelId {
+		if !excluded[ch.Id] {
 			result = append(result, ch)
 		}
 	}
