@@ -247,6 +247,12 @@ func SetupContextForSelectedChannel(c *gin.Context, channel *model.Channel, mode
 	c.Request.Header.Set("Authorization", fmt.Sprintf("Bearer %s", channel.Key))
 	channelID := registry.IDByLegacyType(channel.Type)
 	c.Set(ctxkey.ChannelID, channelID)
+	// 暴露实际服务的渠道：同名模型绑了多个 provider，客户端要能看清这次请求落在
+	// 谁身上，才能定位「跨 provider 跳跃」（2026-12 反馈）。重试换渠道时会被
+	// 覆盖，最终留下的就是真正处理该请求的渠道。
+	// Expose the serving channel so provider hopping is diagnosable.
+	c.Header("X-Channel-Id", strconv.Itoa(channel.Id))
+	c.Header("X-Provider", channelID)
 	baseURL := channel.GetBaseURL()
 	if baseURL == "" {
 		baseURL = registry.GetDefaultBaseURL(channelID)
