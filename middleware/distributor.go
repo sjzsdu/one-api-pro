@@ -131,9 +131,8 @@ func Distribute() func(c *gin.Context) {
 		}
 		logger.Debugf(ctx, "user id %d, user group: %s, request model: %s, using channel #%d", userId, userGroup, requestModel, channel.Id)
 
-		sessionKey := ""
-		if GetAliasPool(c) == nil && config.ChannelStickySessionEnabled && !c.GetBool(ctxkey.DisableSessionPin) && userId > 0 && requestModel != "" {
-			sessionKey = channelrouter.MakeSessionKey(userId, requestModel)
+		sessionKey := RequestSessionKey(c, userId, requestModel)
+		if sessionKey != "" {
 			c.Set(ctxkey.SessionKey, sessionKey)
 		}
 
@@ -217,16 +216,26 @@ func selectChannelViaRouter(c *gin.Context, group, modelName string, userId int,
 		}
 		return nil, fmt.Errorf("no channel supports requested operation")
 	}
-	sessionKey := ""
-	if config.ChannelStickySessionEnabled && !c.GetBool(ctxkey.DisableSessionPin) && userId > 0 && modelName != "" {
-		sessionKey = channelrouter.MakeSessionKey(userId, modelName)
-	}
+	sessionKey := RequestSessionKey(c, userId, modelName)
 	req := &channelrouter.RouteRequest{Group: group, Model: modelName, UserId: userId, IgnoreFirstPriority: ignoreFirstPriority, SessionKey: sessionKey}
 	r := channelrouter.DefaultRouter
 	if r == nil {
 		r = channelrouter.NewChannelRouter()
 	}
 	return r.Route(c.Request.Context(), req, candidates)
+}
+
+// RequestSessionKey 返回本次请求的粘滞会话 key；别名池、未启用粘滞、显式关闭
+// 会话钉住、或缺少用户 / 模型时返回空串（空串表示不参与粘滞）。
+// 首次选路与重试选路必须用同一套规则，否则重试会绕开会话粘滞。
+// Returns the sticky-session key for this request, or "" when pinning does not apply.
+// 版本: v0.0.29
+// 日期: 2026-12-17
+func RequestSessionKey(c *gin.Context, userId int, modelName string) string {
+	if GetAliasPool(c) != nil || !config.ChannelStickySessionEnabled || c.GetBool(ctxkey.DisableSessionPin) || userId <= 0 || modelName == "" {
+		return ""
+	}
+	return channelrouter.MakeSessionKey(userId, modelName)
 }
 
 func abortOperationSelection(c *gin.Context, err *operationSelectionError) {
