@@ -10,6 +10,7 @@ import (
 	dbmodel "github.com/modelbus/one-api-pro/model"
 	"github.com/modelbus/one-api-pro/monitor"
 	"github.com/modelbus/one-api-pro/relay/errcode"
+	relaymodel "github.com/modelbus/one-api-pro/relay/schema"
 )
 
 type ChannelActionHandler struct {
@@ -26,25 +27,22 @@ func (h *ChannelActionHandler) Handle(ctx *ErrorContext) bool {
 	errMsg := h.buildErrorMessage(ctx)
 	dbmodel.UpdateChannelLastError(ctx.ChannelId, errMsg)
 
+	// 传输层失败（超时 / 连接被拒）说明渠道本身暂时不可用。这类错误的 status
+	// 走的是 retry 分支（outcome_unknown 还禁止跨渠道重放），若不单独处理，
+	// 慢渠道永远不会被隔离，下次请求仍会等概率抽中它（2026-12 反馈）。
+	// Transport failures must cool the channel down even though no upstream
+	// status code says "cooldown".
+	if IsTransportFailure(ctx.OriginalError) {
+		h.applyCooldown(ctx, config.ChannelTimeoutCooldownSeconds, "transport_failure")
+	}
+
 	switch effectiveCfg.Action {
 	case errcode.ActionDisable:
 		if config.AutomaticDisableChannelEnabled {
 			monitor.DisableChannel(ctx.ChannelId, ctx.ChannelName, h.getDisableReason(ctx))
 		}
 	case errcode.ActionCooldown:
-		seconds := effectiveCfg.CooldownSeconds
-		if seconds <= 0 {
-			seconds = ctx.CooldownSeconds
-		}
-		if seconds <= 0 {
-			seconds = config.ChannelDefaultCooldownSeconds
-		}
-		if maxSec := config.ChannelMaxCooldownSeconds; maxSec > 0 && seconds > maxSec {
-			seconds = maxSec
-		}
-		if h.Router != nil {
-			h.Router.SetCooldown(ctx.ChannelId, seconds, fmt.Sprintf("upstream_%d", ctx.StatusCode), ctx.StatusCode)
-		}
+		h.applyCooldown(ctx, effectiveCfg.CooldownSeconds, fmt.Sprintf("upstream_%d", ctx.StatusCode))
 	}
 
 	if ctx.StatusCode == http.StatusUnauthorized && config.AutomaticDisableChannelEnabled {
@@ -57,6 +55,67 @@ func (h *ChannelActionHandler) Handle(ctx *ErrorContext) bool {
 	}
 
 	return true
+}
+
+// applyCooldown 按统一规则给渠道加冷却：优先用调用方给的秒数，其次渠道自己的
+// 冷却配置，最后落到全局默认，并受 ChannelMaxCooldownSeconds 上限约束。
+// Applies a cooldown preferring the caller's seconds, then the channel setting,
+// then the global default, always capped by ChannelMaxCooldownSeconds.
+func (h *ChannelActionHandler) applyCooldown(ctx *ErrorContext, seconds int, reason string) {
+	if seconds <= 0 {
+		seconds = ctx.CooldownSeconds
+	}
+	if seconds <= 0 {
+		seconds = config.ChannelDefaultCooldownSeconds
+	}
+	if maxSec := config.ChannelMaxCooldownSeconds; maxSec > 0 && seconds > maxSec {
+		seconds = maxSec
+	}
+	if h.Router != nil {
+		h.Router.SetCooldown(ctx.ChannelId, seconds, reason, ctx.StatusCode)
+	}
+}
+
+// transportFailureKeywords 覆盖 Go http 客户端与自定义拨号器常见的失败文案。
+// Keywords that identify a Go http transport-level failure.
+var transportFailureKeywords = []string{
+	"timeout",
+	"timed out",
+	"deadline exceeded",
+	"connection refused",
+	"connection reset",
+	"broken pipe",
+	"no such host",
+	"i/o timeout",
+}
+
+// IsTransportFailure 判断错误是否来自传输层（超时 / 连接被拒 / 连接被重置），
+// 即网关根本没拿到上游响应，而不是上游返回了某个状态码。
+// Reports whether the failure happened before any upstream status was received.
+//
+// - do_request_failed / new_request_failed 只包装 DoRequest 阶段的错误，
+//   本身就是传输层；
+// - outcome_unknown 是「执行结果未知」的统一出口，只有文案确实像传输失败时
+//   才认定为渠道问题（避免把本地记账失败误算到渠道头上）。
+// 版本: v0.0.29
+// 日期: 2026-12-16
+func IsTransportFailure(err *relaymodel.ErrorWithStatusCode) bool {
+	if err == nil {
+		return false
+	}
+	code, _ := err.Code.(string)
+	switch code {
+	case "do_request_failed", "new_request_failed":
+		return true
+	case "outcome_unknown":
+		message := strings.ToLower(err.Message)
+		for _, keyword := range transportFailureKeywords {
+			if strings.Contains(message, keyword) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (h *ChannelActionHandler) buildErrorMessage(ctx *ErrorContext) string {
