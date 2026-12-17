@@ -195,6 +195,18 @@ func (r *ChannelRouter) SetStickySession(sessionKey string, channelId int) {
 	r.Sticky.Set(sessionKey, channelId)
 }
 
+// DeleteStickySession 解除会话与渠道的绑定。渠道失败后调用，让下一次请求重新
+// 选择；下一次成功会由成功路径重新绑定到真正服务的渠道。
+// Unbinds a session after its channel failed so the next request re-picks.
+// 版本: v0.0.29
+// 日期: 2026-12-17
+func (r *ChannelRouter) DeleteStickySession(sessionKey string) {
+	if sessionKey == "" {
+		return
+	}
+	r.Sticky.Delete(sessionKey)
+}
+
 func (r *ChannelRouter) GetStickySession(sessionKey string) int {
 	if sessionKey == "" {
 		return 0
