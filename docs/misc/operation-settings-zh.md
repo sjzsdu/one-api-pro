@@ -47,6 +47,7 @@ order: 15
 | `QuotaPerUnit` | — | **系统常量** `1,000,000`：1 元 = 1,000,000 quota；仅参与计算、不入库、不可修改 |
 | `RetryTimes` | env 启动值 | 渠道级重试次数 |
 | `ChannelDefaultCooldownSeconds` / `ChannelMaxCooldownSeconds` | env 启动值 | 渠道冷却区间 |
+| `CHANNEL_TIMEOUT_COOLDOWN_SECONDS`（env，非 option 键） | 30 | 传输层超时（超时 / 连接被拒）后的渠道冷却秒数：这类失败拿不到上游状态码，单独用较短冷却把慢渠道隔离出候选池 |
 | `ErrorNext` | `{passthrough:true,retry:true,disable:true,cooldown:true}` | relay 错误链处理顺序（详见下） |
 
 `TopUpLink` / `ChatLink` 用于「客户端主页」按钮的跳转链接。
@@ -58,6 +59,10 @@ order: 15
 - `retry`：在同渠道内重试 `RetryTimes` 次；
 - `disable`：连续失败达到阈值时禁用渠道；
 - `cooldown`：失败后按 `ChannelDefaultCooldownSeconds` 冷却。
+
+> 补充（v0.0.29）：`AutomaticDisableChannelEnabled=false` 时，`disable` 类错误（401/402/403）降级为**冷却**而不是既不禁用也不隔离；传输层超时 / 连接被拒固定按 `CHANNEL_TIMEOUT_COOLDOWN_SECONDS` 短冷却，且 `outcome_unknown` 依旧禁止跨渠道重放。
+>
+> 粘滞会话（`CHANNEL_STICKY_SESSION_ENABLED`）：渠道失败且被判定为渠道问题（重试 / 冷却 / 禁用，含传输层超时）时会**解除**会话绑定，下一次请求重新选路；重试成功后会话改绑到真正服务本次请求的渠道，避免继续钉在已经失败的渠道上。
 
 实际执行顺序由 relay 引擎读取；前端只负责把布尔集合保存为 JSON。
 
