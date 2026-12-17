@@ -79,13 +79,7 @@ func Relay(c *gin.Context) {
 	userId := c.GetInt(ctxkey.Id)
 	bizErr := relayHelper(c, relayMode)
 	if bizErr == nil {
-		monitor.Emit(channelId, true)
-
-		sessionKey := c.GetString(ctxkey.SessionKey)
-		if sessionKey != "" && channelrouter.DefaultRouter != nil {
-			channelrouter.DefaultRouter.SetStickySession(sessionKey, channelId)
-		}
-
+		markRelaySuccess(c, channelId)
 		return
 	}
 
@@ -121,6 +115,12 @@ func Relay(c *gin.Context) {
 	fallbackDecision := modelrouter.ClassifyFailure(toFallbackFailure(bizErr), requestFeaturesFromContext(c))
 
 	monitor.Emit(channelId, false)
+	// 判定为渠道问题（会重试 / 冷却 / 禁用）时解除粘滞：继续钉在刚失败的渠道上
+	// 会让下一次请求的首试必然再撞一次。
+	// Unbind sticky when the channel is considered at fault.
+	if errCtx.ShouldRetry {
+		unbindStickySession(c)
+	}
 
 	requestId := c.GetString(helper.RequestIdKey)
 	retryTimes := config.RetryTimes
@@ -163,6 +163,9 @@ func Relay(c *gin.Context) {
 			if config.ChannelConcurrencyEnabled && ch.GetMaxConcurrency() > 0 {
 				channelrouter.DefaultRouter.ReleaseConcurrency(ch.Id)
 			}
+			// 重试成功必须按真正服务的渠道记账并重绑粘滞，否则成功率与会话都会
+			// 算到已经失败的首试渠道头上，下一次请求又钉回去（2026-12 反馈）。
+			markRelaySuccess(c, ch.Id)
 			return
 		}
 
@@ -187,6 +190,9 @@ func Relay(c *gin.Context) {
 		errorHandlerChain.Process(errCtx)
 
 		monitor.Emit(ch.Id, false)
+		if errCtx.ShouldRetry {
+			unbindStickySession(c)
+		}
 	}
 
 	// Auto-routed requests may switch models once normal provider bindings for
@@ -241,7 +247,7 @@ func routeChannel(c *gin.Context, group, modelName string, userId int, ignoreFir
 	for id := range excluded {
 		excludedIds = append(excludedIds, id)
 	}
-	req := &channelrouter.RouteRequest{Group: group, Model: modelName, UserId: userId, IgnoreFirstPriority: ignoreFirstPriority, ExcludedChannelIds: excludedIds}
+	req := &channelrouter.RouteRequest{Group: group, Model: modelName, UserId: userId, IgnoreFirstPriority: ignoreFirstPriority, SessionKey: middleware.RequestSessionKey(c, userId, modelName), ExcludedChannelIds: excludedIds}
 	r := channelrouter.DefaultRouter
 	if r == nil {
 		r = channelrouter.NewChannelRouter()
@@ -266,6 +272,32 @@ func feedbackTransportFailure(c *gin.Context, bizErr *model.ErrorWithStatusCode,
 	errCtx := interceptor.BuildErrorContext(c, bizErr, channelId, channelName, cooldownSeconds)
 	errorHandlerChain.Process(errCtx)
 	monitor.Emit(channelId, false)
+	unbindStickySession(c)
+}
+
+// markRelaySuccess 记录成功并把粘滞会话绑定到真正服务本次请求的渠道。
+// Records success and pins the sticky session to the channel that actually served.
+// 版本: v0.0.29
+// 日期: 2026-12-17
+func markRelaySuccess(c *gin.Context, channelId int) {
+	monitor.Emit(channelId, true)
+	sessionKey := c.GetString(ctxkey.SessionKey)
+	if sessionKey != "" && channelrouter.DefaultRouter != nil {
+		channelrouter.DefaultRouter.SetStickySession(sessionKey, channelId)
+	}
+}
+
+// unbindStickySession 渠道失败后解除粘滞绑定；下一次请求重新选路，成功后再由
+// markRelaySuccess 绑到真正服务的渠道。别名池的绑定有独立生命周期，不在此处理。
+// Unbinds the sticky session after a channel failure so the next request re-picks.
+// 版本: v0.0.29
+// 日期: 2026-12-17
+func unbindStickySession(c *gin.Context) {
+	sessionKey := c.GetString(ctxkey.SessionKey)
+	if sessionKey == "" || channelrouter.DefaultRouter == nil {
+		return
+	}
+	channelrouter.DefaultRouter.DeleteStickySession(sessionKey)
 }
 
 func requestFeaturesFromContext(c *gin.Context) *modelrouter.RequestFeatures {
