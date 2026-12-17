@@ -159,6 +159,11 @@ var RetryTimes = 0
 
 var ChannelDefaultCooldownSeconds = env.Int("CHANNEL_DEFAULT_COOLDOWN_SECONDS", 60)
 var ChannelMaxCooldownSeconds = env.Int("CHANNEL_MAX_COOLDOWN_SECONDS", 600)
+// ChannelTimeoutCooldownSeconds 传输层超时后渠道的冷却秒数。超时不代表上游
+// 返回了错误状态，而是网关没拿到响应；单独给一个较短的冷却，避免慢渠道
+// 被长期下架，也避免它每次都被等概率抽中（2026-12 反馈）。
+// Cooldown applied when a channel times out at the transport layer.
+var ChannelTimeoutCooldownSeconds = env.Int("CHANNEL_TIMEOUT_COOLDOWN_SECONDS", 30)
 var ChannelConcurrencyEnabled = env.Bool("CHANNEL_CONCURRENCY_ENABLED", false)
 var ChannelStickySessionEnabled = env.Bool("CHANNEL_STICKY_SESSION_ENABLED", false)
 
@@ -253,6 +258,7 @@ func ReloadConfig() {
 	ModelRouterStrategy = env.String("MODEL_ROUTER_STRATEGY", "random")
 	ChannelDefaultCooldownSeconds = env.Int("CHANNEL_DEFAULT_COOLDOWN_SECONDS", 60)
 	ChannelMaxCooldownSeconds = env.Int("CHANNEL_MAX_COOLDOWN_SECONDS", 600)
+	ChannelTimeoutCooldownSeconds = env.Int("CHANNEL_TIMEOUT_COOLDOWN_SECONDS", 30)
 	ChannelConcurrencyEnabled = env.Bool("CHANNEL_CONCURRENCY_ENABLED", false)
 	ChannelStickySessionEnabled = env.Bool("CHANNEL_STICKY_SESSION_ENABLED", false)
 	RelayTimeout = env.Int("RELAY_TIMEOUT", 0)
