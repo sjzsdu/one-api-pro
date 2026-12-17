@@ -153,6 +153,17 @@ Authorization: Bearer <原创建 token>
 
 视频任务进入 `unknown` / `pending_reconciliation` 时同样先确认上游，不要重建任务。管理员对账端点：`POST /api/inference/jobs/:id/reconcile`、`POST /api/inference/settlements/:id/reconcile`。
 
+## 响应头（定位实际服务渠道）
+
+| 响应头 | 说明 |
+| --- | --- |
+| `X-Channel-Id` | 实际处理该请求的渠道 ID；同名模型绑多个 provider 时用它确认落在哪个渠道 |
+| `X-Provider` | 渠道的 provider 标识（如 `openai` / `ali` / `volcengine`） |
+| `X-Inference-Id` | 账务记录 ID（见上节） |
+| `x-should-retry` | `false` 表示禁止自动重试，需先查询原请求 |
+
+服务端重试换渠道时 `X-Channel-Id` 会被覆盖，最终值即真正服务本次请求的渠道；配合渠道冷却 / 禁用状态可解释「同一模型在不同供应商之间跳跃」。
+
 ## 令牌管理（账号 Access Token 下）
 
 - `GET /api/user/token` — 获取/重置账号 Access Token
