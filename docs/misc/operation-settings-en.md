@@ -47,6 +47,7 @@ The UI splits settings by purpose; switches usually save on `@change`, while num
 | `QuotaPerUnit` | — | **System constant** `1,000,000`: ¥1 = 1,000,000 quota. Computation only, never stored, never modifiable |
 | `RetryTimes` | env | Per-channel retry attempts |
 | `ChannelDefaultCooldownSeconds` / `ChannelMaxCooldownSeconds` | env | Channel cooldown window |
+| `CHANNEL_TIMEOUT_COOLDOWN_SECONDS` (env only, not an option key) | 30 | Cooldown after a transport-level failure (timeout / connection refused): no upstream status is received, so a short cooldown keeps slow channels out of the candidate pool |
 | `ErrorNext` | `{passthrough:true,retry:true,disable:true,cooldown:true}` | Relay error-chain strategy (see below) |
 
 `TopUpLink` / `ChatLink` are the landing-page CTA buttons.
@@ -58,6 +59,10 @@ Stored as `{"errived": bool, "retry": bool, "disable": bool, "cooldown": bool}`:
 - `retry` — retry up to `RetryTimes` within the same channel.
 - `disable` — disable the channel after hitting the failure threshold.
 - `cooldown` — apply `ChannelDefaultCooldownSeconds` after a failure.
+
+> Note (v0.0.29): with `AutomaticDisableChannelEnabled=false`, `disable`-class errors (401/402/403) fall back to a **cooldown** instead of leaving the channel both enabled and unisolated; transport failures (timeout / connection refused) always get the short `CHANNEL_TIMEOUT_COOLDOWN_SECONDS` cooldown, and `outcome_unknown` still forbids cross-channel replay.
+>
+> Sticky sessions (`CHANNEL_STICKY_SESSION_ENABLED`): when a channel fails and is judged at fault (retry / cooldown / disable, including transport timeouts) the session binding is **released** so the next request re-picks; after a successful retry the session re-pins to the channel that actually served the request.
 
 The relay engine reads the JSON; the UI just persists the four booleans.
 
