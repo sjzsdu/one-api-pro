@@ -13,6 +13,10 @@ type RouteRequest struct {
 	IgnoreFirstPriority bool
 	SessionKey          string
 	ExcludedChannelId   int
+	// ExcludedChannelIds 是本次请求已经失败过的全部渠道，重试时整体排除。
+	// 只排上一个失败渠道时，池子里有多个坏渠道会反复抽中（2026-12 反馈）。
+	// ExcludedChannelIds lists every channel this request already failed on.
+	ExcludedChannelIds []int
 }
 
 type ChannelFilter interface {
